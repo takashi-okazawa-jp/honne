@@ -171,7 +171,7 @@ details.how ul{padding-left:1.2em;margin:.5em 0}
     <ul>
       <li>0〜9の数字を、ド・レ・ミ・ソ・ラの5音(2オクターブ分)に当てます。どの順に並んでも濁りにくい音階です。</li>
       <li>13桁の並びが、旋律のもとになります。少しずつ形を変えながら、止めるまで流れ続けます。</li>
-      <li>最後の1桁(チェック用の数字)が偶数なら明るい調、奇数なら少し陰のある調。速さも最後の1桁で決まります。</li>
+      <li>最後の1桁(チェック用の数字)が偶数なら明るい調、奇数なら少し陰のある調。速さも最後の1桁で決まり、1分に40〜49拍の、ふつうの歩みよりずっとゆっくりした速さで流れます。</li>
       <li>13桁の合計で音の高さ、途中の桁で和音の進み方が決まります。</li>
       <li>本のジャンルでは変えません。その本にたまたま付いた番号だけで決まる、偶然の音楽です。</li>
     </ul>
@@ -251,7 +251,7 @@ function design(isbn){
   const sum=d.reduce((a,b)=>a+b,0);
   const rootPc=sum%12;
   const root=60+rootPc-(rootPc>6?12:0);
-  const bpm=58+c*2;                         // 58〜76
+  const bpm=40+c;                            // 40〜49(世界をゆっくりにする速さ)
   const chordRoots=major?[0,9,5,7,2]:[0,8,5,7,3];
   const prog=[0,chordRoots[d[5]%5],chordRoots[d[7]%5],chordRoots[d[9]%5]];
   if(prog[1]===0)prog[1]=chordRoots[1+(d[5]%4)];
@@ -288,12 +288,12 @@ const hz=m=>440*Math.pow(2,(m-69)/12);
 function bell(out,when,midi,vel){
   const f=hz(midi), g=ctx.createGain();
   g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(.22*vel,when+.008);
-  g.gain.exponentialRampToValueAtTime(.0006,when+2.6);
+  g.gain.exponentialRampToValueAtTime(.0006,when+3.6);
   g.connect(out);
   const send=ctx.createGain();send.gain.value=.7;g.connect(send);send.connect(verbIn);
   [[1,1],[2.76,.18],[5.4,.05]].forEach(([r,a])=>{
     const o=ctx.createOscillator();o.type="sine";o.frequency.value=f*r;
-    const og=ctx.createGain();og.gain.value=a;o.connect(og);og.connect(g);o.start(when);o.stop(when+2.7);
+    const og=ctx.createGain();og.gain.value=a;o.connect(og);og.connect(g);o.start(when);o.stop(when+3.7);
   });
 }
 function padChord(out,when,len,midis){
@@ -326,7 +326,7 @@ function startMusic(D){
       padChord(out,t,barLen*2,[base-12,base,base+7,base+third+12]);
     }
     if(bar%13===0&&bar>0)st.form=Math.floor(r()*forms.length);
-    const density=.38+.25*Math.sin(bar/9)+.08;
+    const density=.30+.20*Math.sin(bar/9)+.06;
     for(let s=0;s<8;s++){                    // 8分音符の枠
       const strong=s%4===0;
       if(r()<(strong?density+.2:density*.55)){
