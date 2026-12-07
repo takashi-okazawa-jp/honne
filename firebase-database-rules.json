@@ -1,0 +1,17 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "v1": {
+      "$book": {
+        "$period": {
+          "$key": {
+            ".read": "$book.matches(/^[0-9a-f]{16}$/)",
+            ".write": "newData.exists() && $book.matches(/^[0-9a-f]{16}$/) && (($period === 'd' && $key.matches(/^[0-9]{8}$/)) || ($period === 'm' && $key.matches(/^[0-9]{6}$/)) || ($period === 'y' && $key.matches(/^[0-9]{4}$/)))",
+            ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1"
+          }
+        }
+      }
+    }
+  }
+}
