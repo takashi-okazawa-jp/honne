@@ -83,6 +83,10 @@ details.how ul{padding-left:1.2em;margin:.5em 0}
   padding:calc(24px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))}
 .reading canvas.jacket{width:min(46vw,200px);opacity:.9}
 .reading .rt{font-family:var(--f-display);font-size:1.25rem;line-height:1.4;max-width:22em}
+.together{font-size:.9rem;margin:0;color:var(--muted)}
+.together b{color:var(--ink);font-variant-numeric:tabular-nums}
+.reading .together{color:var(--night-dim);max-width:22em;line-height:1.6}
+.reading .together b{color:var(--night-ink)}
 .reading .rs{font-size:.85rem;color:var(--night-dim);margin:0;font-variant-numeric:tabular-nums}
 .reading svg.code{color:var(--night-dim);max-width:300px}
 .reading svg.code .on rect,.reading svg.code text.on{fill:var(--night-lit)}
@@ -145,6 +149,7 @@ details.how ul{padding-left:1.2em;margin:.5em 0}
         <label for="title">本の題名(任意。表紙とリンクに入ります)</label>
         <input type="text" id="title" maxlength="40" placeholder="例:こころ">
       </div>
+      <p class="together" id="together" hidden></p>
     </div>
   </section>
 
@@ -174,6 +179,7 @@ details.how ul{padding-left:1.2em;margin:.5em 0}
       <li>最後の1桁(チェック用の数字)が偶数なら明るい調、奇数なら少し陰のある調。速さも最後の1桁で決まり、1分に40〜49拍の、ふつうの歩みよりずっとゆっくりした速さで流れます。</li>
       <li>13桁の合計で音の高さ、途中の桁で和音の進み方が決まります。</li>
       <li>本のジャンルでは変えません。その本にたまたま付いた番号だけで決まる、偶然の音楽です。</li>
+      <li class="cnt-how" hidden>「この本を開いた人」は、数だけを数えています。名前もログインも要りません。どの端末かも送りません。本の番号は、元に戻せない形(ハッシュ)に変えてから送ります。同じ端末からは、同じ本を1日に1回だけ数えます。</li>
     </ul>
   </details>
 </div>
@@ -189,6 +195,7 @@ details.how ul{padding-left:1.2em;margin:.5em 0}
   <div class="rt" id="rt"></div>
   <svg class="code" id="rcode" viewBox="0 0 230 92" aria-hidden="true"></svg>
   <p class="rs" id="rs">流れています</p>
+  <p class="together" id="rtogether" hidden></p>
   <button type="button" id="stop">■ 止める</button>
 </div>
 
@@ -196,6 +203,7 @@ details.how ul{padding-left:1.2em;margin:.5em 0}
 (() => {
 const PAGE_URL = location.origin + location.pathname;
 const TIP_URL = "";   // 投げ銭ページのURL。入れると応援ボタンが出る
+const COUNT_URL = ""; // 人数を数える Firebase Realtime Database のURL(https://〜.firebasedatabase.app)。入れると「この本を開いた人」が出る
 const $ = id => document.getElementById(id);
 if(TIP_URL){$("tiplink").href=TIP_URL;$("tip").hidden=false;}
 
@@ -434,7 +442,7 @@ function readHash(){
 let state=null;
 function setStatus(msg,bad){$("status").textContent=msg;$("status").classList.toggle("bad",!!bad);}
 function render(isbn,title,example){
-  const D=design(isbn);const prev=state&&state.prevIsbn;state={isbn,title,D,example,prevIsbn:prev,author:state&&prev===isbn?state.author:"",cover:state&&prev===isbn?state.cover:null};
+  const D=design(isbn);const prev=state&&state.prevIsbn;state={isbn,title,D,example,prevIsbn:prev,author:state&&prev===isbn?state.author:"",cover:state&&prev===isbn?state.cover:null,shownFor:state&&prev===isbn?state.shownFor:null};
   if(!state||state.prevIsbn!==isbn){setCover(null);$("ma").textContent="—";}
   state.prevIsbn=isbn;
   $("mt").textContent=title||(example?"例のISBN":"題名は未入力");
@@ -449,6 +457,8 @@ function render(isbn,title,example){
   const h=hashFor(isbn,title);
   $("link").value=PAGE_URL+"#"+h;
   if(!example){try{if(location.hash!=="#"+h)location.hash=h;}catch(e){}}
+  if(example){countSeq++;showTogether($("together"),"");}
+  else if(state.shownFor!==isbn){state.shownFor=isbn;refreshTogether(isbn,false);}
 }
 function useISBN(raw,how){
   const p=parseISBN(raw);
@@ -601,6 +611,65 @@ async function startScan(){
 $("live").addEventListener("click",startScan);
 $("scanstop").addEventListener("click",stopScan);
 
+/* ---------- この本を開いた人の数 ----------
+   送るのは「本の番号を元に戻せない形にした16文字」と「日付」と「+1」だけ。名前・端末の印は送らない。
+   同じ端末からは、同じ本を1日・1か月・1年に1回ずつだけ数える(印はこの端末の中にだけ残す)。 */
+const CNT=COUNT_URL.replace(/\/+$/,"");
+if(CNT)document.querySelectorAll(".cnt-how").forEach(e=>e.hidden=false);
+async function bookKey(isbn){
+  try{
+    const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("honne:v1:"+isbn));
+    return [...new Uint8Array(b)].slice(0,8).map(x=>x.toString(16).padStart(2,"0")).join("");
+  }catch(e){return null;}
+}
+function jstPeriods(){
+  const t=new Date(Date.now()+9*3600e3).toISOString();   // 日本時間
+  return {d:t.slice(0,4)+t.slice(5,7)+t.slice(8,10),m:t.slice(0,4)+t.slice(5,7),y:t.slice(0,4)};
+}
+async function getCount(key,kind,val){
+  const r=await withTimeout(fetch(`${CNT}/v1/${key}/${kind}/${val}.json`),6000);
+  if(!r.ok)throw 0;const n=await r.json();return typeof n==="number"?n:0;
+}
+async function readCounts(key){
+  const P=jstPeriods();
+  const [d,m,y]=await Promise.all([getCount(key,"d",P.d),getCount(key,"m",P.m),getCount(key,"y",P.y)]);
+  return {d,m,y};
+}
+function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){return null;}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+async function countOpen(key){
+  const P=jstPeriods(),mark="honne_open_"+key,last=lsGet(mark)||{};
+  const body={};
+  for(const k of ["d","m","y"])if(last[k]!==P[k])body[`${k}/${P[k]}`]={".sv":{"increment":1}};
+  if(!Object.keys(body).length)return;
+  const r=await withTimeout(fetch(`${CNT}/v1/${key}.json`,{method:"PATCH",body:JSON.stringify(body)}),6000);
+  if(r.ok)lsSet(mark,P);
+}
+function togetherText(c,afterOpen){
+  if(!c.m&&!c.y)return "今月、この本を開いた人は、まだいません。";
+  const parts=[`今日 <b>${c.d}</b>人`,`今月 <b>${c.m}</b>人`];
+  if(c.y>c.m)parts.push(`今年 <b>${c.y}</b>人`);
+  return (afterOpen?"この本を開いた人(あなたを入れて)<br>":"この本を開いた人<br>")+parts.join(" ・ ");
+}
+function showTogether(el,html){if(html){el.innerHTML=html;el.hidden=false;}else{el.hidden=true;el.textContent="";}}
+let countSeq=0;
+async function refreshTogether(isbn,afterOpen){
+  if(!CNT)return;
+  const my=++countSeq;
+  try{
+    const key=await bookKey(isbn);if(!key)throw 0;
+    if(afterOpen){try{await countOpen(key);}catch(e){}}
+    const c=await readCounts(key);
+    if(my!==countSeq||!state||state.isbn!==isbn)return;
+    const html=togetherText(c,afterOpen);
+    showTogether($("together"),html);
+    if(afterOpen)showTogether($("rtogether"),html);
+  }catch(e){
+    if(my!==countSeq)return;
+    showTogether($("together"),"");showTogether($("rtogether"),"");
+  }
+}
+
 /* 再生 */
 $("play").addEventListener("click",()=>{
   if(!state)return;
@@ -611,6 +680,8 @@ $("play").addEventListener("click",()=>{
   $("rcode").innerHTML=barcodeSVG(s.isbn);
   $("rt").textContent=s.title||fmt(s.isbn);
   $("reading").hidden=false;
+  showTogether($("rtogether"),"");
+  if(!s.example)refreshTogether(s.isbn,true);
   keepAwake();
   ready.then(()=>startMusic(s.D));
   setTimeout(()=>{if(ctx&&ctx.state!=="running")$("rs").textContent="音が出せませんでした。「止める」を押して、もう一度はじめてください。";},900);

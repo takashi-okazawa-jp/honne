@@ -9,3 +9,11 @@
 公開ページ: https://takashi-okazawa-jp.github.io/honne/
 
 バーコードの読み取りに [ZXing](https://github.com/zxing-js/library)(Apache License 2.0)を使っています。題名と表紙は openBD と Google Books の公開データから取得します。
+
+## この本を開いた人の数
+
+同じ本(同じISBN)を、今日・今月・今年に開いた人の数を表示します。`index.html` の `COUNT_URL` に Firebase Realtime Database のURLを入れると表示され、空なら何も送らず表示もしません。
+
+- 送るのは「ISBNを元に戻せない形(SHA-256の先頭16文字)にしたもの」「日付(日本時間)」「+1」だけです。名前・ログイン・端末の印は送りません。
+- 同じ端末からは、同じ本を1日・1か月・1年に1回ずつだけ数えます(その印は端末の中だけに残ります)。
+- データベースのルールは `firebase-database-rules.json`。決まった場所の数を1ずつ増やすことと、その数を読むことだけを許し、一覧・削除・書き換えはできません。
